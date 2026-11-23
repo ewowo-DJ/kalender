@@ -8,7 +8,9 @@ TIMEEDIT_URL_HELEN are only used as a fallback when no link is set in the app.
 FIREBASE_SERVICE_ACCOUNT (the service-account key JSON) is always required.
 
 Google Calendars are linked in the app too (settings/timeedit, fields gcal_ewoud /
-gcal_helen = the calendar's "secret address in iCal format"). Their events become
+gcal_helen = one or more "secret addresses in iCal format", one per line; a Todoist
+calendar feed may be among them and becomes tasks). Anything already in the app for
+that person is skipped, so nothing shows twice. Their events become
 items/gc-<person>-<id>, read-only in the app, from 30 days ago up to a year ahead.
   FIREBASE_SERVICE_ACCOUNT   the full JSON of a Firebase service-account key
 
@@ -26,6 +28,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import hashlib
+import unicodedata
 import subprocess
 from datetime import timedelta
 
@@ -52,13 +55,32 @@ def valid_link(url):
     return u.scheme == "https" and (host == "timeedit.net" or host.endswith(".timeedit.net")) and u.path.endswith(".ics")
 
 
+def split_links(value):
+    """The Google field holds one or more links, one per line (webcal:// is read as https://)."""
+    out = []
+    for u in re.split(r"[\s,]+", value or ""):
+        u = re.sub(r"^webcal://", "https://", u.strip(), flags=re.I)
+        if u and u not in out:
+            out.append(u)
+    return out
+
+
+def is_todoist(url):
+    host = (urlparse(url).hostname or "").lower()
+    return host == "todoist.com" or host.endswith(".todoist.com")
+
+
 def valid_gcal(url):
-    """Only Google Calendar iCal links over https are fetched."""
+    """Only Google Calendar iCal links or a Todoist calendar feed, over https, are fetched."""
     try:
         u = urlparse(url.strip())
     except ValueError:
         return False
-    return u.scheme == "https" and (u.hostname or "").lower() == "calendar.google.com" and "/calendar/ical/" in u.path and u.path.endswith(".ics")
+    if u.scheme != "https":
+        return False
+    if is_todoist(url):
+        return True
+    return (u.hostname or "").lower() == "calendar.google.com" and "/calendar/ical/" in u.path and u.path.endswith(".ics")
 
 
 def expander():
@@ -71,8 +93,8 @@ def expander():
     return recurring_ical_events
 
 
-def parse_gcal(raw, who, today=None):
-    """Expand a Google Calendar feed into day items for one person."""
+def parse_gcal(raw, who, today=None, kind="event"):
+    """Expand a Google Calendar (or Todoist) feed into day items for one person."""
     rie = expander()
     cal = Calendar.from_ical(raw)
     today = today or datetime.now(TZ).date()
@@ -87,7 +109,7 @@ def parse_gcal(raw, who, today=None):
         title = str(ev.get("SUMMARY", "")).strip() or "(geen titel)"
         loc = re.sub(r"\s+", " ", str(ev.get("LOCATION", ""))).strip()
         desc = re.sub(r"\s+", " ", str(ev.get("DESCRIPTION", ""))).strip()[:300]
-        base = {"type": "event", "who": who, "title": title, "location": loc, "notes": desc, "source": "gcal"}
+        base = {"type": kind, "who": who, "title": title, "location": loc, "notes": desc, "source": "gcal"}
         if isinstance(dts, datetime):
             d, st = to_local(dts)
             en = ""
@@ -104,26 +126,99 @@ def parse_gcal(raw, who, today=None):
                 cur += timedelta(days=1)
         for d, st, en in days:
             key = hashlib.sha1(f"{uid}|{d}|{st}".encode()).hexdigest()[:16]
-            out[f"gc-{who}-{key}"] = dict(base, date=d, start=st, end=en)
+            item = dict(base, date=d, start=st, end=en)
+            if kind == "task":
+                item["done"] = False
+            out[f"gc-{who}-{key}"] = item
     return out
 
 
-def sync_gcal(db, col, in_app, today):
-    """Sync each person's Google Calendar. A broken feed never wipes anything."""
-    for who in ("ewoud", "helen"):
-        url = (in_app.get("gcal_" + who) or "").strip()
-        prefix = f"gc-{who}-"
-        existing = {d.id: d.to_dict() for d in col.where("source", "==", "gcal").stream() if d.id.startswith(prefix)}
-        if url and not valid_gcal(url):
-            print(f"Google Agenda {who}: not a Google Calendar iCal link, skipping it")
+def norm(title):
+    """Lower-case, no accents, no punctuation and no filler words, for comparing titles."""
+    t = unicodedata.normalize("NFKD", title or "").encode("ascii", "ignore").decode().lower()
+    t = re.sub(r"[^a-z0-9]+", " ", t)
+    t = re.sub(r"\b(verjaardag|jarig|examen|les|herinnering)\b", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def same_title(a, b):
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    short, long_ = sorted((a, b), key=len)
+    return len(short) >= 5 and f" {short} " in f" {long_} "
+
+
+def on_day(item, day):
+    """Does an item from the app show on this day (one-off, weekly or yearly)?"""
+    d = item.get("date") or ""
+    if not d:
+        return False
+    if item.get("type") in ("birthday", "anniversary"):
+        return d[5:] == day[5:]
+    if item.get("repeat") == "weekly":
+        if day < d or (item.get("until") and day > item["until"]):
+            return False
+        return (date.fromisoformat(day) - date.fromisoformat(d)).days % 7 == 0
+    return d == day
+
+
+def is_duplicate(ev, others):
+    """Same title on the same day, and the same start time (or one of them has none)."""
+    t = norm(ev["title"])
+    for o in others:
+        if not on_day(o, ev["date"]) or not same_title(t, o["_n"]):
             continue
-        feed = {}
-        if url:
+        a, b = ev.get("start") or "", o.get("start") or ""
+        if not a or not b or a == b:
+            return True
+    return False
+
+
+def sync_gcal(db, col, in_app, today):
+    """Sync each person's Google Calendars and Todoist feed. A broken feed never wipes anything.
+
+    Nothing is shown twice: an event that is already in the app for that person (added by
+    hand, via the inbox, or from TimeEdit) is skipped, and the same event in two linked
+    calendars is kept once.
+    """
+    everything = [dict(d.to_dict(), _id=d.id) for d in col.stream()]
+    for who in ("ewoud", "helen"):
+        links = split_links(in_app.get("gcal_" + who))
+        prefix = f"gc-{who}-"
+        existing = {i["_id"]: {k: v for k, v in i.items() if k != "_id"} for i in everything if i["_id"].startswith(prefix)}
+        bad = [u for u in links if not valid_gcal(u)]
+        if bad:
+            print(f"Google Agenda {who}: {len(bad)} link(s) are not Google Calendar/Todoist links, skipping those")
+            links = [u for u in links if u not in bad]
+        feed, broken = {}, False
+        for n_link, url in enumerate(links, 1):
             try:
-                feed = parse_gcal(fetch(url), who)
+                part = parse_gcal(fetch(url), who, kind="task" if is_todoist(url) else "event")
             except Exception as e:
-                print(f"Google Agenda {who}: could not read the feed ({e.__class__.__name__}); nothing changed")
+                print(f"Google Agenda {who}, link {n_link}: could not read it ({e.__class__.__name__}); nothing changed")
+                broken = True
+                break
+            print(f"Google Agenda {who}, link {n_link}: {len(part)} items")
+            for k, v in part.items():
+                feed.setdefault(k, v)
+        if broken:
+            continue
+
+        # Drop doubles: items already in the app for this person, and repeats across calendars.
+        others = [dict(i, _n=norm(i.get("title", ""))) for i in everything
+                  if i.get("source") != "gcal" and i.get("who") in (who, "both")]
+        kept, seen, skipped = {}, set(), 0
+        for doc_id, ev in sorted(feed.items(), key=lambda kv: (kv[1]["type"] != "event", kv[0])):
+            sig = (norm(ev["title"]), ev["date"], ev.get("start") or "")
+            if sig in seen or is_duplicate(ev, others):
+                skipped += 1
                 continue
+            seen.add(sig)
+            kept[doc_id] = ev
+        feed = kept
+
         batch, n, added, updated, removed = db.batch(), 0, 0, 0, 0
         for doc_id, body in feed.items():
             old = existing.get(doc_id)
@@ -148,8 +243,8 @@ def sync_gcal(db, col, in_app, today):
                     batch, n = db.batch(), 0
         if n:
             batch.commit()
-        if url or removed:
-            print(f"Google Agenda {who}: {len(feed)} events, {added} added, {updated} updated, {removed} removed.")
+        if links or removed:
+            print(f"Google Agenda {who}: {len(feed)} items, {skipped} doubles skipped, {added} added, {updated} updated, {removed} removed.")
 
 
 def clean_title(summary):

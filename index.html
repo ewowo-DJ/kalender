@@ -386,7 +386,7 @@ html.lockpage #root{height:100%;overflow:hidden}
 .pp-ch{margin:-2px 0 6px}.pp-ch button{flex:1;white-space:nowrap;padding:7px 2px;font-size:14px}
 .push-dev .primary{width:100%;height:46px;border:0;border-radius:12px;background:var(--accent);color:var(--on-accent,#fff);font-weight:600;font-size:15px}.push-dev .primary:disabled{opacity:.6}
 .lk-sec{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:14px;padding:12px}
-.lk-sec input[type=url]{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;min-height:44px;font-size:14px}
+.lk-sec input[type=url],.lk-sec textarea{resize:vertical;font-family:inherit;color:inherit;width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;min-height:44px;font-size:14px}
 .lk-sec h4{margin:0;display:flex;align-items:center;gap:8px;font-size:15px}
 .lk-sec h4 svg{width:18px;height:18px;color:var(--accent)}
 .who-pick small{font-weight:500;opacity:.7;margin-left:4px}
@@ -954,7 +954,10 @@ function upcomingBdays(){
 }
 /* ---------- TimeEdit koppelen: links stored in Firestore settings/timeedit ---------- */
 var TE={state:"loading", ewoud:"", helen:"", gcal_ewoud:"", gcal_helen:"", updated:{}, colors:{}}, stopTE=null;
-function validGC(u){ return /^https:\/\/calendar\.google\.com\/calendar\/ical\/\S+\.ics$/i.test(String(u||"").trim()); }
+function oneGC(u){ return /^https:\/\/calendar\.google\.com\/calendar\/ical\/\S+\.ics$/i.test(u) || /^https:\/\/([a-z0-9\-]+\.)?todoist\.com\/\S+$/i.test(u); }
+/* The Google field holds one or more links (one per line): Google calendars and/or a Todoist calendar feed */
+function splitLinks(v){ return String(v||"").split(/[\s,]+/).filter(Boolean).map(function(u){ return u.replace(/^webcal:\/\//i,"https://"); }); }
+function validGC(v){ var l=splitLinks(v); return l.length>0 && l.every(oneGC); }
 function gcColor(w){ var c=(TE.colors||{})["gcal_"+w]; return c || "#5b6fd8"; }
 function validTE(u){ return /^https:\/\/[a-z0-9.\-]*timeedit\.net\/\S+\.ics(\?\S*)?$/i.test(String(u||"").trim()); }
 function startTE(){
@@ -971,9 +974,11 @@ function linkBlock(key, kind, w){
   var ph = kind==="te" ? "https://cloud.timeedit.net/…/….ics" : "https://calendar.google.com/calendar/ical/…/basic.ics";
   var ckey = kind==="te" ? w : "gcal_"+w, col = kind==="te" ? teColor(w) : gcColor(w);
   return (cur&&draft==null
-      ? '<div class="te-linked"><span class="ok">Gekoppeld</span><code>'+esc(maskTE(cur))+'</code>'+(TE.updated[key]?'<small>door '+esc(TE.updated[key])+'</small>':'')+
-        '<div class="te-actions"><button type="button" class="pill-btn" data-act="te-edit" data-k="'+key+'">Andere link</button><button type="button" class="pill-btn danger" data-act="te-remove" data-k="'+key+'">Ontkoppelen</button></div></div>'
-      : '<input id="lk-'+key+'" type="url" inputmode="url" autocomplete="off" placeholder="'+ph+'" value="'+esc(draft||"")+'" aria-label="'+(kind==="te"?"TimeEdit":"Google Agenda")+'-link van '+name+'">')+
+      ? '<div class="te-linked"><span class="ok">Gekoppeld</span><code>'+(kind==="te"||splitLinks(cur).length<2?esc(maskTE(splitLinks(cur)[0]||cur)):splitLinks(cur).length+' agenda\'s')+'</code>'+(TE.updated[key]?'<small>door '+esc(TE.updated[key])+'</small>':'')+
+        '<div class="te-actions"><button type="button" class="pill-btn" data-act="te-edit" data-k="'+key+'">'+(kind==="te"?"Andere link":"Links aanpassen")+'</button><button type="button" class="pill-btn danger" data-act="te-remove" data-k="'+key+'">Ontkoppelen</button></div></div>'
+      : (kind==="te"
+        ? '<input id="lk-'+key+'" type="url" inputmode="url" autocomplete="off" placeholder="'+ph+'" value="'+esc(draft||"")+'" aria-label="TimeEdit-link van '+name+'">'
+        : '<textarea id="lk-'+key+'" rows="3" autocomplete="off" spellcheck="false" placeholder="'+ph+'\n(één link per lijn)" aria-label="Google Agenda- en Todoist-links van '+name+'">'+esc(draft!=null?draft:splitLinks(cur).join("\n"))+'</textarea>'))+
     '<div class="te-color"><span class="lbl">'+(kind==="te"?"Kleur van de lessen":"Kleur van de Google-afspraken")+'</span><div class="swatch-row">'+
       TE_PRESETS.map(function(c){ return '<button type="button" class="sw" style="background:'+c+'" data-act="te-color" data-k="'+ckey+'" data-c="'+c+'" aria-label="'+c+'" aria-pressed="'+(col.toLowerCase()===c)+'"></button>'; }).join("")+
     '</div><div class="own"><label class="own-pick" style="--pick:'+col+'"><input type="color" class="te-pick" data-k="'+ckey+'" value="'+col+'" aria-label="Eigen kleur"><span>Eigen kleur</span></label><span class="te-prev" style="--c:'+col+'">Voorbeeld</span></div></div>';
@@ -992,7 +997,7 @@ function renderTESheet(){
       linkBlock(w,"te",w)+
     '</section>'+
     '<section class="lk-sec"><h4>'+ICON.cal+'Google Agenda</h4>'+
-      '<ol class="te-help"><li>Open <b>Google Agenda</b> op een computer en ga naar <b>Instellingen</b> (tandwiel).</li><li>Klik links onder <b>Instellingen voor mijn agenda\'s</b> op je agenda.</li><li>Scroll naar <b>Agenda integreren</b> en kopieer het <b>Geheime adres in iCal-indeling</b>.</li></ol>'+
+      '<ol class="te-help"><li>Open <b>Google Agenda</b> op een computer en ga naar <b>Instellingen</b> (tandwiel).</li><li>Klik links onder <b>Instellingen voor mijn agenda\'s</b> op je agenda.</li><li>Scroll naar <b>Agenda integreren</b> en kopieer het <b>Geheime adres in iCal-indeling</b>.</li><li>Meerdere agenda\'s (Werk, School, Scouts…)? Zet elke link op een eigen lijn. Een <b>Todoist</b>-agendafeed (Todoist → Instellingen → Integraties → Agendafeed) mag er ook bij.</li></ol><p class="hint">Staat iets al in de app (zelf toegevoegd of uit TimeEdit), dan wordt het niet dubbel getoond.</p>'+
       linkBlock("gcal_"+w,"gc",w)+
       '<p class="hint">De link is privé: alleen jij en '+(w==="ewoud"?"Helen":"Ewoud")+' kunnen hem in de app zien. Afspraken uit Google pas je aan in Google Agenda zelf.</p>'+
     '</section>'+
@@ -1026,9 +1031,10 @@ function saveTE(){
     var v=ui.ssheet[k];
     if(v==null||v==="") return;
     var gc=k.indexOf("gcal_")===0, who=PEOPLE[gc?k.slice(5):k].name;
+    if(gc) v=splitLinks(v).filter(function(u,i,a){ return a.indexOf(u)===i; }).join("\n");
     if(gc ? !validGC(v) : !validTE(v)) bad.push((gc?"de Google Agenda":"de TimeEdit-link")+" van "+who); else upd[k]=v;
   });
-  if(bad.length){ ui.err="Controleer "+bad.join(" en ")+". TimeEdit-links eindigen op .ics en komen van timeedit.net; Google-links beginnen met https://calendar.google.com/calendar/ical/ en eindigen op .ics."; render(); return; }
+  if(bad.length){ ui.err="Controleer "+bad.join(" en ")+". TimeEdit-links eindigen op .ics en komen van timeedit.net; Google-links beginnen met https://calendar.google.com/calendar/ical/ en eindigen op .ics; Todoist-links komen van todoist.com."; render(); return; }
   if(!Object.keys(upd).length){ ui.ssheet=null; render(); return; }
   var body={updated:{}};
   Object.keys(upd).forEach(function(k){ body[k]=upd[k]; body.updated[k]=userName||userEmail; });
@@ -1703,7 +1709,7 @@ document.addEventListener("click",function(e){
     case "push-off": unregisterPush(); break;
     case "push-test": pushTest(); break;
     case "pp": { var pk=t.dataset.k, pv=t.dataset.v; setPushPref(pk, pv==="true"?true:pv==="false"?false:/^\d+$/.test(pv)?+pv:pv); } break;
-    case "te-edit": readTEForm(); ui.ssheet[t.dataset.k]=""; render(); var f=document.getElementById("lk-"+t.dataset.k); if(f) f.focus(); break;
+    case "te-edit": readTEForm(); ui.ssheet[t.dataset.k]= t.dataset.k.indexOf("gcal_")===0 ? splitLinks(TE[t.dataset.k]).join("\n")+"\n" : ""; render(); var f=document.getElementById("lk-"+t.dataset.k); if(f) f.focus(); break;
     case "te-remove": readTEForm(); ui.ssheet[t.dataset.k]=""; ui.ssheet["rm_"+t.dataset.k]=true; render(); break;
     case "tab": ui.tab=t.dataset.tab; ui.sheet=null; ui.msheet=null; ui.tsheet=null; saveUI(); render(); window.scrollTo(0,0); break;
     case "addex": if(canWrite) openEx("expense"); break;
