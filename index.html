@@ -434,6 +434,21 @@ html.lockpage #root{height:100%;overflow:hidden}
 .swatches button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ink)}
 .err{color:var(--danger);font-size:13px;min-height:1em;margin:-4px 0 0}
 .actions{display:flex;gap:10px}
+.inf-kind{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}
+.inf-kind::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
+.inf-title{font:700 24px/1.25 var(--display);margin:0;padding-left:12px;border-left:4px solid var(--c);overflow-wrap:anywhere}
+.inf-rows{display:flex;flex-direction:column;gap:12px}
+.inf-row{display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.inf-row>div{flex:1;min-width:0}
+.inf-row a{color:var(--accent);text-decoration:none}
+.inf-i{flex:none;width:20px;height:22px;display:grid;place-items:center;color:var(--muted)}
+.inf-i svg{width:18px;height:18px}
+.inf-dot{width:12px;height:12px;border-radius:50%;background:var(--muted)}
+.inf-dot.dot-ewoud{background:var(--ew)}.inf-dot.dot-helen{background:var(--he)}.inf-dot.dot-both{background:linear-gradient(90deg,var(--ew) 50%,var(--he) 50%)}
+.inf-notes{white-space:pre-wrap}
+.inf-src{font-size:13px;color:var(--muted)}
+.actions .inf-sec{flex:1;height:48px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font-weight:600}
+.item[data-act="info"],.chip[data-act="info"],.blk[data-act="info"]{cursor:pointer}
 .actions .primary{flex:1;height:48px;border:0;border-radius:12px;background:var(--accent);color:var(--on-accent,#fff);font-weight:600}
 .actions .del{height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--danger);font-weight:600}
 .actions .del.armed{background:var(--danger);color:#fff;border-color:var(--danger)}
@@ -595,7 +610,7 @@ function renderMonth(){
 function renderItem(i){
   if(i.type==="exam"){
     var left=examLeft(i.date);
-    return '<div class="item exam" data-act="edit" data-id="'+i.id+'" role="button" tabindex="0">'+
+    return '<div class="item exam" data-act="info" data-id="'+i.id+'" data-date="'+i.date+'" role="button" tabindex="0">'+
       '<span class="cake ex">'+ICON.cap+'</span>'+
       '<div class="body"><div class="title-row"><span class="tag ex">Examen'+(i.start?' · '+esc(i.start)+(i.end?'–'+esc(i.end):''):'')+'</span>'+chip(i.who)+'</div>'+
       '<div class="title">'+esc(i.title)+'</div>'+
@@ -605,12 +620,12 @@ function renderItem(i){
     '</div></div>';
   }
   if(i.type==="anniversary"){
-    return '<div class="item bday anniv"><span class="cake">'+ICON.heart+'</span>'+
+    return '<div class="item bday anniv" data-act="info" data-id="'+i.id+'" data-date="'+i.date+'" role="button" tabindex="0"><span class="cake">'+ICON.heart+'</span>'+
       '<div class="body"><div class="title-row"><div class="title">'+esc(bdayTitle(i))+'</div>'+chip(i.who)+'</div>'+
       '<div class="meta">Samen sinds 11 september 2023</div></div></div>';
   }
   if(i.type==="birthday"){
-    return '<div class="item bday" data-act="edit" data-id="'+i.id+'" role="button" tabindex="0">'+
+    return '<div class="item bday" data-act="info" data-id="'+i.id+'" data-date="'+i.date+'" role="button" tabindex="0">'+
       '<span class="cake">'+ICON.cake+'</span>'+
       '<div class="body"><div class="title-row"><div class="title">'+esc(bdayTitle(i))+'</div>'+chip(i.who)+'</div>'+
       '<div class="meta">'+(i.yearKnown===false?'Geboren op '+parse(i.date).getDate()+' '+MONTHS[parse(i.date).getMonth()]:'Geboren op '+longDate(i._born||i.date)+(i.age>0?' · wordt '+i.age+' jaar':''))+'</div>'+
@@ -621,7 +636,7 @@ function renderItem(i){
   var mapUrl = i.location ? "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(i.location) : "";
   if(i.type==="event"){
     var te=i.source==="timeedit"||i.source==="gcal";
-    return '<div class="item'+(te?" te":"")+'"'+(te?'':' data-act="edit" data-id="'+i.id+'" role="button" tabindex="0"')+'>'+
+    return '<div class="item'+(te?" te":"")+'" data-act="info" data-id="'+i.id+'" data-date="'+i.date+'" role="button" tabindex="0">'+
       '<span class="bar'+dual(i).cls+'" style="background:'+evColor(i)+dual(i).css+'"></span>'+
       '<div class="time">'+(i.start?esc(i.start):"Hele dag")+(i.end?'<small>'+esc(i.end)+'</small>':'')+'</div>'+
       '<div class="body"><div class="title-row"><div class="title">'+esc(i.title)+'</div>'+chip(i.who)+'</div>'+
@@ -631,7 +646,7 @@ function renderItem(i){
       (te?'<div class="meta"><span class="src">'+(i.source==="gcal"?"Uit Google Agenda":"Uit TimeEdit")+' · dagelijks bijgewerkt</span></div>':(byLine(i)?'<div class="meta"><span class="src">'+esc(byLine(i))+'</span></div>':''))+
       '</div></div>';
   }
-  return '<div class="item'+(i.done?" done":"")+'" data-act="edit" data-id="'+i.id+'" role="button" tabindex="0">'+
+  return '<div class="item'+(i.done?" done":"")+'" data-act="info" data-id="'+i.id+'" data-date="'+i.date+'" role="button" tabindex="0">'+
     '<button class="check" role="checkbox" aria-checked="'+(!!i.done)+'" aria-label="'+esc(i.title)+' afvinken" data-act="toggle" data-id="'+i.id+'" data-date="'+i.date+'">'+ICON.tick+'</button>'+
     '<div class="body"><div class="title-row"><span class="tag">Taak'+(i.start?' · '+esc(i.start):'')+(i.repeat==="weekly"?' · wekelijks':'')+'</span>'+chip(i.who)+'</div><div class="title">'+esc(i.title)+'</div>'+
     (i.notes?'<div class="meta">'+ICON.note+'<span>'+esc(i.notes)+'</span></div>':'')+
@@ -715,6 +730,42 @@ document.addEventListener("change",function(e){
   var t=e.target; if(!t.classList||!t.classList.contains("native")) return;
   var txt=document.getElementById(t.id.slice(0,-2)); if(txt&&t.value){ txt.value=fmtBE(t.value); txt.dispatchEvent(new Event("input",{bubbles:true})); }
 });
+
+/* Details of one item, opened by tapping it */
+function infoItem(){
+  var q=ui.isheet; if(!q) return null;
+  return itemsOn(q.date).find(function(i){ return i.id===q.id; }) || allItems().find(function(i){ return i.id===q.id; }) || null;
+}
+function renderInfoSheet(){
+  var i=infoItem(); if(!i) return "";
+  var ro=i.source==="timeedit"||i.source==="gcal"||i.source==="fixed", task=i.type==="task";
+  var kind={event:"Afspraak",task:"Taak",exam:"Examen",birthday:"Verjaardag",anniversary:"Verjaardag van jullie relatie"}[i.type]||"Item";
+  var title=yearly(i)?bdayTitle(i):i.title;
+  var c=i.type==="birthday"||i.type==="anniversary"?"var(--bday)":evColor(i);
+  var rows=[];
+  function row(icon,html){ rows.push('<div class="inf-row"><span class="inf-i">'+icon+'</span><div>'+html+'</div></div>'); }
+  var d=parse(i.date);
+  row(ICON.cal, esc(cap(nice(i.date))+" "+d.getFullYear())+(i.type==="exam"?' · <b class="left">'+examLeft(i.date)+'</b>':''));
+  if(!yearly(i)) row(ICON.timer, i.start ? esc(i.start)+(i.end?" – "+esc(i.end):"") : (task?"Geen uur":"Hele dag"));
+  if(i.repeat==="weekly"){ var base=S.items.find(function(x){return x.id===i.id;})||i;
+    row(ICON.repeat, "Elke "+DOW_LONG[parse(base.date).getDay()]+(base.until?" tot "+longDate(base.until):"")); }
+  if(i.type==="birthday") row(ICON.cake, i.yearKnown===false ? "Geboren op "+d.getDate()+" "+MONTHS[d.getMonth()] : "Geboren op "+longDate(i._born||i.date)+(i.age>0?" · wordt "+i.age+" jaar":""));
+  if(i.type==="anniversary") row(ICON.heart, "Samen sinds 11 september 2023");
+  if(task) row(ICON.tick, i.done?"Afgevinkt":"Nog te doen");
+  if(i.location) row(ICON.pin, '<a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(i.location)+'" target="_blank" rel="noopener" data-stop="1">'+esc(i.location)+'</a>');
+  if(i.who) row('<i class="inf-dot dot-'+esc(i.who)+'"></i>', i.who==="both"?"Voor jullie samen":"Voor "+esc((PEOPLE[i.who]||{name:i.who}).name));
+  if(i.notes) row(ICON.note, '<div class="inf-notes">'+esc(i.notes)+'</div>');
+  var src = i.source==="gcal" ? "Uit Google Agenda · aanpassen doe je in Google Agenda" : i.source==="timeedit" ? "Uit TimeEdit · wordt elke ochtend bijgewerkt" : byLine(i);
+  var acts = (!ro && canWrite) ? '<div class="actions">'+
+      (task?'<button type="button" class="inf-sec" data-act="toggle" data-id="'+i.id+'" data-date="'+i.date+'">'+(i.done?"Niet meer afgevinkt":"Afvinken")+'</button>':'')+
+      '<button type="button" class="primary" data-act="edit" data-id="'+i.id+'">Wijzigen</button></div>' : '';
+  return '<div class="scrim" data-act="scrim"><div class="sheet inf" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+
+    '<div class="sheet-h"><span class="inf-kind" style="--c:'+c+'">'+kind+'</span><button type="button" class="icon-btn" data-act="close" aria-label="Sluiten">'+ICON.close+'</button></div>'+
+    '<h3 class="inf-title" style="--c:'+c+'">'+esc(title)+'</h3>'+
+    '<div class="inf-rows">'+rows.join("")+'</div>'+
+    (src?'<div class="inf-src">'+esc(src)+'</div>':'')+acts+
+  '</div></div>';
+}
 
 function renderSheet(){
   var it=ui.sheet, kind=it.type, isEx=kind==="exam", isEv=kind==="event"||isEx, isB=kind==="birthday";
@@ -852,7 +903,7 @@ function renderTimeGrid(dates){
       if(list.length) hasAll=true;
       return '<div class="tg-allcell'+(dates[k]===TODAY?" today":"")+'">'+list.map(function(i){
         var te=i.source==="timeedit"||i.source==="gcal"||i.source==="fixed", task=i.type==="task";
-        return '<div class="chip'+(task?" task":"")+(i.done?" done":"")+'" style="--c:'+evColor(i)+'"'+(te?'':' data-act="edit" data-id="'+i.id+'" role="button" tabindex="0"')+'>'+
+        return '<div class="chip'+(task?" task":"")+(i.done?" done":"")+'" style="--c:'+evColor(i)+'" data-act="info" data-id="'+i.id+'" data-date="'+i.date+'" role="button" tabindex="0">'+
           (task?'<button class="mini-check" role="checkbox" aria-checked="'+(!!i.done)+'" aria-label="Klaar" data-act="toggle" data-id="'+i.id+'" data-date="'+i.date+'">'+ICON.tick+'</button>':'')+
           (yearly(i)?'<i class="ck">'+(i.type==="anniversary"?ICON.heart:ICON.cake)+'</i>':'')+'<span>'+(i.start&&task?esc(i.start)+' ':'')+esc(yearly(i)?bdayTitle(i):itemTitle(i))+'</span>'+(i.who&&i.who!=="both"?'<em class="dot-'+i.who+'" title="'+PEOPLE[i.who].name+'"></em>':'')+'</div>';
       }).join("")+'</div>';
@@ -873,7 +924,7 @@ function renderTimeGrid(dates){
         var w=100/ev.ncol, left=ev.col*w, short=hgt<52;
         var du=dual(i);
         return '<div class="blk'+(te?" te":"")+du.cls+(short?" short":"")+(ev.ncol>1&&dates.length>1?" narrow":"")+'" style="--c:'+evColor(i)+du.css+';top:'+top+'px;height:'+hgt+'px;left:calc('+left+'% + 2px);width:calc('+w+'% - 4px)"'+
-          (te?' title="'+esc(i.title+(i.location?" · "+i.location:""))+'"':' title="'+esc(byLine(i))+'" data-act="edit" data-id="'+i.id+'" role="button" tabindex="0"')+'>'+
+          ' title="'+esc(itemTitle(i)+(i.location?" · "+i.location:""))+'" data-act="info" data-id="'+i.id+'" data-date="'+i.date+'" role="button" tabindex="0">'+
           '<div class="blk-c"><div class="blk-t"><span>'+esc(i.start)+(i.end?'<span class="end">–'+esc(i.end)+'</span>':'')+'</span>'+(i.who?'<em class="who who-'+i.who+'">'+PEOPLE[i.who].name+'</em>':'')+'</div>'+
           '<div class="blk-n" lang="nl">'+(i.type==="exam"?'<i class="excap">'+ICON.cap+'</i>':'')+esc(itemTitle(i))+'</div>'+
           (i.location&&!short?'<div class="blk-l" lang="nl">'+esc(i.location)+'</div>':'')+
@@ -901,7 +952,7 @@ function fitGrid(){
   var st=sc.querySelector(".tg-sticky"); if(st) sc.style.setProperty("--stk", st.offsetHeight+"px");
   return false;
 }
-var fitTimer=null; window.addEventListener("resize",function(){ clearTimeout(fitTimer); fitTimer=setTimeout(function(){ if(authState==="in"&&!ui.sheet&&!ui.msheet&&!ui.ssheet&&!ui.tsheet) render(); },150); });
+var fitTimer=null; window.addEventListener("resize",function(){ clearTimeout(fitTimer); fitTimer=setTimeout(function(){ if(authState==="in"&&!ui.isheet&&!ui.sheet&&!ui.msheet&&!ui.ssheet&&!ui.tsheet) render(); },150); });
 function placeGrid(keep){
   var sc0=document.getElementById("tgscroll");
   if(sc0&&keep){ sc0.scrollTop=keep.t; sc0.scrollLeft=keep.l; }   /* restore first, so a re-fit keeps the position */
@@ -926,7 +977,7 @@ function placeGrid(keep){
 }
 /* Move the red line every minute (and roll over to a new day at midnight). */
 setInterval(function(){
-  if(authState!=="in" || ui.sheet || ui.msheet || ui.ssheet || ui.tsheet || ui.menu) return;
+  if(authState!=="in" || ui.isheet || ui.sheet || ui.msheet || ui.ssheet || ui.tsheet || ui.menu) return;
   var t=iso(new Date()); if(t!==TODAY){ if(ui.sel===TODAY) ui.sel=t; TODAY=t; ui.month=ui.sel.slice(0,7); }
   if(ui.tab==="cal" && /^(day|week)$/.test(ui.view)) render();
 }, 60000);
@@ -1302,7 +1353,7 @@ function renderApp(){
   '</div>'+
   (canWrite?'<button class="fab" data-act="add">'+ICON.plus+'<span>Toevoegen</span></button>':'')+
   '<button class="gear" data-act="menu" aria-label="Instellingen" aria-expanded="'+(!!ui.menu)+'">'+ICON.gear+'</button>'+renderMenu()+
-  (ui.sheet?renderSheet():"")+(ui.ssheet?renderTESheet():"");
+  (ui.isheet?renderInfoSheet():"")+(ui.sheet?renderSheet():"")+(ui.ssheet?renderTESheet():"");
   var active=document.activeElement&&document.activeElement.id;
   var oldSc=document.getElementById("tgscroll"), keep=oldSc&&ui._lastKey===(ui._grid&&ui._grid.key)?{t:oldSc.scrollTop,l:oldSc.scrollLeft}:null;
   if(!/^(day|week)$/.test(ui.view)) ui._grid=null;
@@ -1651,7 +1702,7 @@ document.addEventListener("click",function(e){
   var t=e.target.closest("[data-act],[data-stop]"); if(!t) return;
   if(t.hasAttribute("data-stop")) return;
   var act=t.getAttribute("data-act");
-  if(act==="scrim"){ if(e.target===t){ui.sheet=null;ui.msheet=null;ui.ssheet=null;ui.tsheet=null;render();} return; }
+  if(act==="scrim"){ if(e.target===t){ui.isheet=null;ui.sheet=null;ui.msheet=null;ui.ssheet=null;ui.tsheet=null;render();} return; }
   switch(act){
     case "login": doLogin(); break;
     case "theme": toggleTheme(); break;
@@ -1680,13 +1731,14 @@ document.addEventListener("click",function(e){
     case "classes": ui.classes=!ui.classes; saveUI(); render(); break;
     case "filter": ui.who=t.dataset.who; saveUI(); render(); break;
     case "add": if(!canWrite) break; openSheet({type:"event",who:"",title:"",date:ui.sel,start:"",end:"",location:"",notes:"",color:"blue",done:false}); break;
-    case "edit": if(!canWrite) break; var src=S.items.find(function(i){return i.id===t.dataset.id;}); if(src){ var cp=JSON.parse(JSON.stringify(src)); if(cp.type==="birthday"&&cp.yearKnown===false) cp.date=cp.date; openSheet(cp); } break;
+    case "info": ui.isheet={id:t.dataset.id, date:t.dataset.date}; render(); break;
+    case "edit": ui.isheet=null; if(!canWrite) break; var src=S.items.find(function(i){return i.id===t.dataset.id;}); if(src){ var cp=JSON.parse(JSON.stringify(src)); if(cp.type==="birthday"&&cp.yearKnown===false) cp.date=cp.date; openSheet(cp); } break;
     case "toggle": e.stopPropagation(); if(!canWrite) break; var it=S.items.find(function(i){return i.id===t.dataset.id;});
       if(it){ var c=JSON.parse(JSON.stringify(it));
         if(c.repeat==="weekly"){ var dd=t.dataset.date, list=c.doneDates||[], ix=list.indexOf(dd); if(ix>=0) list.splice(ix,1); else list.push(dd); c.doneDates=list; it.doneDates=list.slice(); }
         else { c.done=!c.done; it.done=c.done; }
         write(c.id, clean(c)); render(); } break;
-    case "close": ui.sheet=null; ui.msheet=null; ui.ssheet=null; ui.tsheet=null; render(); break;
+    case "close": ui.isheet=null; ui.sheet=null; ui.msheet=null; ui.ssheet=null; ui.tsheet=null; render(); break;
     case "tmadd": openSubj(null); break;
     case "tmedit": var sj=subjOf(t.dataset.id); if(sj) openSubj(sj); break;
     case "tmstart": startSubject(t.dataset.id); break;
@@ -1711,7 +1763,7 @@ document.addEventListener("click",function(e){
     case "pp": { var pk=t.dataset.k, pv=t.dataset.v; setPushPref(pk, pv==="true"?true:pv==="false"?false:/^\d+$/.test(pv)?+pv:pv); } break;
     case "te-edit": readTEForm(); ui.ssheet[t.dataset.k]= t.dataset.k.indexOf("gcal_")===0 ? splitLinks(TE[t.dataset.k]).join("\n")+"\n" : ""; render(); var f=document.getElementById("lk-"+t.dataset.k); if(f) f.focus(); break;
     case "te-remove": readTEForm(); ui.ssheet[t.dataset.k]=""; ui.ssheet["rm_"+t.dataset.k]=true; render(); break;
-    case "tab": ui.tab=t.dataset.tab; ui.sheet=null; ui.msheet=null; ui.tsheet=null; saveUI(); render(); window.scrollTo(0,0); break;
+    case "tab": ui.tab=t.dataset.tab; ui.isheet=null; ui.sheet=null; ui.msheet=null; ui.tsheet=null; saveUI(); render(); window.scrollTo(0,0); break;
     case "addex": if(canWrite) openEx("expense"); break;
     case "settle": if(canWrite) openEx("settle"); break;
     case "editex": if(!canWrite) break; var ex=EX.find(function(x){return x.id===t.dataset.id;}); if(ex) openEx(ex.kind, ex); break;
@@ -1732,7 +1784,7 @@ document.addEventListener("click",function(e){
 document.addEventListener("keydown",function(e){
   if(e.key==="Escape"&&ui.menu){ui.menu=false;render();return;}
   if(e.key==="Escape"&&(ui.sheet||ui.msheet||ui.ssheet||ui.tsheet)){ui.sheet=null;ui.msheet=null;ui.ssheet=null;ui.tsheet=null;render();return;}
-  if((e.key==="Enter"||e.key===" ")&&e.target.matches&&e.target.matches('.item[data-act="edit"],.item[data-act="editex"],.item[data-act="tmsess"],.body[data-act="tmedit"]')){e.preventDefault();e.target.click();}
+  if((e.key==="Enter"||e.key===" ")&&e.target.matches&&e.target.matches('.item[data-act="edit"],[data-act="info"],.item[data-act="editex"],.item[data-act="tmsess"],.body[data-act="tmedit"]')){e.preventDefault();e.target.click();}
 });
 document.addEventListener("input",function(e){
   if(e.target.classList&&e.target.classList.contains("te-pick")){ var row=e.target.closest(".te-color"); if(row){ row.querySelector(".own-pick").style.setProperty("--pick",e.target.value); var pv=row.querySelector(".te-prev"); if(pv) pv.style.setProperty("--c",e.target.value); } return; }
@@ -1772,7 +1824,7 @@ document.addEventListener("submit",function(e){
 render();
 start();
 if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
-document.addEventListener('visibilitychange',function(){ if(!document.hidden && authState==="in" && !ui.sheet && !ui.msheet && !ui.ssheet && !ui.tsheet){ ui._lastKey=null; ui._hKey=null; render(); }
+document.addEventListener('visibilitychange',function(){ if(!document.hidden && authState==="in" && !ui.isheet && !ui.sheet && !ui.msheet && !ui.ssheet && !ui.tsheet){ ui._lastKey=null; ui._hKey=null; render(); }
   if(!document.hidden){ var t=iso(new Date()); if(t!==TODAY){ if(ui.sel===TODAY) ui.sel=t; TODAY=t; ui.month=ui.sel.slice(0,7); render(); } } });
 })();
 </script>
