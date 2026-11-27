@@ -447,6 +447,7 @@ html.lockpage #root{height:100%;overflow:hidden}
 .inf-dot.dot-ewoud{background:var(--ew)}.inf-dot.dot-helen{background:var(--he)}.inf-dot.dot-both{background:linear-gradient(90deg,var(--ew) 50%,var(--he) 50%)}
 .inf-notes{white-space:pre-wrap}
 .inf-src{font-size:13px;color:var(--muted)}
+.actions a.primary{display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:15px}
 .actions .inf-sec{flex:1;height:48px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font-weight:600}
 .item[data-act="info"],.chip[data-act="info"],.blk[data-act="info"]{cursor:pointer}
 .actions .primary{flex:1;height:48px;border:0;border-radius:12px;background:var(--accent);color:var(--on-accent,#fff);font-weight:600}
@@ -755,10 +756,16 @@ function renderInfoSheet(){
   if(i.location) row(ICON.pin, '<a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(i.location)+'" target="_blank" rel="noopener" data-stop="1">'+esc(i.location)+'</a>');
   if(i.who) row('<i class="inf-dot dot-'+esc(i.who)+'"></i>', i.who==="both"?"Voor jullie samen":"Voor "+esc((PEOPLE[i.who]||{name:i.who}).name));
   if(i.notes) row(ICON.note, '<div class="inf-notes">'+esc(i.notes)+'</div>');
-  var src = i.source==="gcal" ? "Uit Google Agenda · aanpassen doe je in Google Agenda" : i.source==="timeedit" ? "Uit TimeEdit · wordt elke ochtend bijgewerkt" : byLine(i);
-  var acts = (!ro && canWrite) ? '<div class="actions">'+
+  var src = i.source==="gcal" ? (task?"Uit Todoist":"Uit Google Agenda")+" · je wijziging komt de volgende ochtend in de app" : i.source==="timeedit" ? "Uit TimeEdit · wordt elke ochtend bijgewerkt" : byLine(i);
+  var ext = "";
+  if(i.source==="gcal"){
+    var href = task ? "https://app.todoist.com/app/today"
+      : (/^https:\/\/calendar\.google\.com\//.test(i.link||"") ? i.link : "https://calendar.google.com/calendar/r/day/"+d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate());
+    ext = '<div class="actions"><a class="primary" href="'+esc(href)+'" target="_blank" rel="noopener" data-stop="1">'+(task?"Bewerken in Todoist":"Bewerken in Google Agenda")+'</a></div>';
+  }
+  var acts = ext || ((!ro && canWrite) ? '<div class="actions">'+
       (task?'<button type="button" class="inf-sec" data-act="toggle" data-id="'+i.id+'" data-date="'+i.date+'">'+(i.done?"Niet meer afgevinkt":"Afvinken")+'</button>':'')+
-      '<button type="button" class="primary" data-act="edit" data-id="'+i.id+'">Wijzigen</button></div>' : '';
+      '<button type="button" class="primary" data-act="edit" data-id="'+i.id+'">Wijzigen</button></div>' : '');
   return '<div class="scrim" data-act="scrim"><div class="sheet inf" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+
     '<div class="sheet-h"><span class="inf-kind" style="--c:'+c+'">'+kind+'</span><button type="button" class="icon-btn" data-act="close" aria-label="Sluiten">'+ICON.close+'</button></div>'+
     '<h3 class="inf-title" style="--c:'+c+'">'+esc(title)+'</h3>'+

@@ -23,7 +23,8 @@ import os
 import re
 import sys
 import urllib.request
-from urllib.parse import urlparse
+from urllib.parse import urlparse, unquote
+import base64
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -93,13 +94,38 @@ def expander():
     return recurring_ical_events
 
 
-def parse_gcal(raw, who, today=None, kind="event"):
+def gcal_id(url):
+    """The calendar's id (e.g. name@gmail.com) from its secret iCal link, or ''."""
+    m = re.match(r"/calendar/ical/([^/]+)/", urlparse(url).path)
+    return unquote(m.group(1)) if m else ""
+
+
+def gcal_link(ev, uid, cal_id, repeating=False):
+    """A link that opens this event in Google Calendar's edit screen, or '' if unknown."""
+    if not cal_id or not uid.endswith("@google.com"):
+        return ""
+    eid = uid[: -len("@google.com")]
+    if repeating or ev.get("RRULE") or ev.get("RECURRENCE-ID"):
+        # One occurrence of a repeating event: id_YYYYMMDDTHHMMSSZ (UTC), or id_YYYYMMDD all day.
+        rid = ev.decoded("RECURRENCE-ID") if ev.get("RECURRENCE-ID") else ev.decoded("DTSTART")
+        if isinstance(rid, datetime):
+            if rid.tzinfo is None:
+                rid = rid.replace(tzinfo=TZ)
+            eid += "_" + rid.astimezone(ZoneInfo("UTC")).strftime("%Y%m%dT%H%M%SZ")
+        else:
+            eid += "_" + rid.strftime("%Y%m%d")
+    code = base64.urlsafe_b64encode(f"{eid} {cal_id}".encode()).decode().rstrip("=")
+    return "https://calendar.google.com/calendar/r/eventedit/" + code
+
+
+def parse_gcal(raw, who, today=None, kind="event", cal_id=""):
     """Expand a Google Calendar (or Todoist) feed into day items for one person."""
     rie = expander()
     cal = Calendar.from_ical(raw)
     today = today or datetime.now(TZ).date()
     start, end = today - timedelta(days=30), today + timedelta(days=366)
     out = {}
+    repeating = {str(c.get("UID", "")) for c in cal.walk("VEVENT") if c.get("RRULE") or c.get("RDATE")}
     for ev in rie.of(cal).between(start, end):
         if str(ev.get("STATUS", "")).upper() == "CANCELLED":
             continue
@@ -110,6 +136,9 @@ def parse_gcal(raw, who, today=None, kind="event"):
         loc = re.sub(r"\s+", " ", str(ev.get("LOCATION", ""))).strip()
         desc = re.sub(r"\s+", " ", str(ev.get("DESCRIPTION", ""))).strip()[:300]
         base = {"type": kind, "who": who, "title": title, "location": loc, "notes": desc, "source": "gcal"}
+        link = gcal_link(ev, uid, cal_id, uid in repeating) if kind == "event" else ""
+        if link:
+            base["link"] = link
         if isinstance(dts, datetime):
             d, st = to_local(dts)
             en = ""
@@ -195,7 +224,7 @@ def sync_gcal(db, col, in_app, today):
         feed, broken = {}, False
         for n_link, url in enumerate(links, 1):
             try:
-                part = parse_gcal(fetch(url), who, kind="task" if is_todoist(url) else "event")
+                part = parse_gcal(fetch(url), who, kind="task" if is_todoist(url) else "event", cal_id=gcal_id(url))
             except Exception as e:
                 print(f"Google Agenda {who}, link {n_link}: could not read it ({e.__class__.__name__}); nothing changed")
                 broken = True
